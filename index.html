@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Whispers Below</title>
+<style>
+    body {
+        margin: 0;
+        background: black;
+        color: #ccc;
+        font-family: 'Courier New', monospace;
+        overflow: hidden;
+    }
+    #overlay {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, rgba(0,0,0,0.2), rgba(0,0,0,0.9));
+        pointer-events: none;
+    }
+    #text {
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 80%;
+        text-align: center;
+        font-size: 14px;
+        letter-spacing: 1px;
+        opacity: 0.9;
+    }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="overlay"></div>
+<div id="text"></div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const textBox = document.getElementById('text');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const TILE = 32;
+const MAP_W = 60;
+const MAP_H = 60;
+
+let keys = {};
+let sanity = 100;
+let whisperTimer = 0;
+let lastMessage = '';
+
+const messages = [
+    "It knows you are awake.",
+    "Do not look behind you.",
+    "Your breathing is too loud.",
+    "It remembers your name.",
+    "The walls are listening.",
+    "You should not have come here."
+];
+
+const player = {
+    x: MAP_W * TILE / 2,
+    y: MAP_H * TILE / 2,
+    speed: 1.5,
+    alive: true
+};
+
+const creature = {
+    x: Math.random() * MAP_W * TILE,
+    y: Math.random() * MAP_H * TILE,
+    speed: 0.6,
+    visible: false,
+    anger: 0
+};
+
+const map = [];
+for (let y = 0; y < MAP_H; y++) {
+    map[y] = [];
+    for (let x = 0; x < MAP_W; x++) {
+        map[y][x] = Math.random() < 0.12 ? 1 : 0; // walls
+    }
+}
+
+window.addEventListener('keydown', e => keys[e.key] = true);
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+function update() {
+    if (!player.alive) return;
+
+    let dx = 0, dy = 0;
+    if (keys['w']) dy -= player.speed;
+    if (keys['s']) dy += player.speed;
+    if (keys['a']) dx -= player.speed;
+    if (keys['d']) dx += player.speed;
+
+    player.x += dx;
+    player.y += dy;
+
+    // Creature AI
+    const dist = Math.hypot(player.x - creature.x, player.y - creature.y);
+    if (dist < 300) {
+        creature.visible = true;
+        creature.anger += 0.02;
+    } else {
+        creature.visible = false;
+        creature.anger -= 0.01;
+    }
+    creature.anger = Math.max(0, Math.min(1, creature.anger));
+
+    creature.x += Math.sign(player.x - creature.x) * creature.speed * creature.anger;
+    creature.y += Math.sign(player.y - creature.y) * creature.speed * creature.anger;
+
+    if (dist < 20) {
+        player.alive = false;
+        textBox.innerText = "It found you. The whispering stops.";
+    }
+
+    // Sanity drain
+    sanity -= creature.visible ? 0.05 : 0.01;
+    sanity = Math.max(0, sanity);
+
+    whisperTimer++;
+    if (whisperTimer > 240) {
+        whisperTimer = 0;
+        const msg = messages[Math.floor(Math.random() * messages.length)];
+        if (msg !== lastMessage) {
+            textBox.innerText = msg;
+            lastMessage = msg;
+        }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    const camX = player.x - canvas.width / 2;
+    const camY = player.y - canvas.height / 2;
+
+    for (let y = 0; y < MAP_H; y++) {
+        for (let x = 0; x < MAP_W; x++) {
+            if (map[y][x] === 1) {
+                ctx.fillStyle = '#111';
+                ctx.fillRect(x*TILE - camX, y*TILE - camY, TILE, TILE);
+            }
+        }
+    }
+
+    // Player
+    ctx.fillStyle = '#888';
+    ctx.beginPath();
+    ctx.arc(player.x - camX, player.y - camY, 6, 0, Math.PI*2);
+    ctx.fill();
+
+    // Creature
+    if (creature.visible) {
+        ctx.fillStyle = `rgba(150,0,0,${creature.anger})`;
+        ctx.beginPath();
+        ctx.arc(creature.x - camX, creature.y - camY, 12, 0, Math.PI*2);
+        ctx.fill();
+    }
+
+    // Sanity bar
+    ctx.fillStyle = '#300';
+    ctx.fillRect(20,20,200,10);
+    ctx.fillStyle = '#900';
+    ctx.fillRect(20,20,2*sanity,10);
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
